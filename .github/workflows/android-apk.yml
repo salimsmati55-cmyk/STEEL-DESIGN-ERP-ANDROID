@@ -43,33 +43,6 @@ jobs:
           mkdir -p project
           unzip -q 'STEEL_DESIGN_ERP_ANDROID_V7_11_BUILD_PACKAGE(3).zip' -d project
 
-      - name: Restore approved V11.3.1 application HTML from reference APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p reference
-          gh run download 46152350660 --repo "${{ github.repository }}" --name "STEEL-DESIGN-ERP-APK-V11.3-SD-ICON" --dir reference
-          APK="$(find reference -name '*.apk' -type f | head -n 1)"
-          test -n "$APK"
-          unzip -p "$APK" assets/public/index.html > reference/index.html
-          test -s reference/index.html
-          echo "Reference HTML size: $(wc -c < reference/index.html) bytes"
-          echo "Reference HTML identity:"
-          grep -o 'V11\\.2[^<]*' reference/index.html | head -1 || true
-          find project -name index.html -type f -not -path '*/node_modules/*' -not -path '*/android/*' -print
-          python - <<'PY'
-          from pathlib import Path
-          source = Path("reference/index.html")
-          targets = [p for p in Path("project").rglob("index.html")
-                     if "node_modules" not in p.parts and "android" not in p.parts]
-          if not targets:
-              raise SystemExit("No app index.html found in Android project package")
-          data = source.read_bytes()
-          for target in targets:
-              target.write_bytes(data)
-              print("Restored approved app HTML:", target, len(data), "bytes")
-          PY
-
       - name: Locate application
         id: app
         shell: bash
@@ -81,100 +54,128 @@ jobs:
           fi
           echo "dir=$(dirname "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"
 
-      - name: Install and prepare Android
+      - name: Restore approved V11.3.1 application into Capacitor webDir
+        working-directory: ${{ steps.app.outputs.dir }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/steel-reference"
+          gh run download 46152350660 --repo "${{ github.repository }}" --name "STEEL-DESIGN-ERP-APK-V11.3-SD-ICON" --dir "$RUNNER_TEMP/steel-reference"
+          APK="$(find "$RUNNER_TEMP/steel-reference" -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          unzip -p "$APK" assets/public/index.html > "$RUNNER_TEMP/steel-reference/index.html"
+          test -s "$RUNNER_TEMP/steel-reference/index.html"
+          WEB_DIR="$(python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("capacitor.config.json")
+          if p.exists():
+              print(json.loads(p.read_text()).get("webDir","www"))
+          else:
+              print("www")
+          PY
+          )"
+          mkdir -p "$WEB_DIR"
+          cp "$RUNNER_TEMP/steel-reference/index.html" "$WEB_DIR/index.html"
+          echo "Restored reference HTML to $WEB_DIR/index.html ($(wc -c < "$WEB_DIR/index.html") bytes)"
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("$WEB_DIR/index.html")
+          PY
+          python - "$WEB_DIR/index.html" <<'PY'
+          from pathlib import Path
+          import re,sys
+          p=Path(sys.argv[1])
+          s=p.read_text(encoding="utf-8")
+          s=s.replace("STEEL DESIGN ERP V11.2 — Global Debt Payments","STEEL DESIGN ERP V11.4.3 — Global Debt Payments")
+          s=s.replace("V11.2 · Industrial Edition · Design V2","V11.4.3 · Industrial Edition · Design V2")
+          p.write_text(s,encoding="utf-8")
+          print("Visible app version label updated; rest of approved UI preserved.")
+          PY
+
+      - name: Install dependencies and prepare Android
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
           npm install
           if [ ! -d android ]; then
             npx cap add android
           fi
-          npx cap sync android
 
-      - name: Apply STEEL DESIGN SD launcher icon
-        working-directory: ${{ steps.app.outputs.dir }}
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import cairosvg
-          from PIL import Image
-          import io
-          svg = Path("${{ github.workspace }}/assets/steel-design-sd-icon.svg")
-          if not svg.exists():
-              raise SystemExit("SD icon SVG missing from repository")
-          png = cairosvg.svg2png(url=str(svg), output_width=512, output_height=512)
-          base = Image.open(io.BytesIO(png)).convert("RGBA")
-          res = Path("android/app/src/main/res")
-          sizes = {"mdpi":48, "hdpi":72, "xhdpi":96, "xxhdpi":144, "xxxhdpi":192}
-          for density, size in sizes.items():
-              folder = res / f"mipmap-{density}"
-              folder.mkdir(parents=True, exist_ok=True)
-              icon = base.resize((size,size), Image.Resampling.LANCZOS)
-              icon.save(folder / "ic_launcher.png", optimize=True)
-              icon.save(folder / "ic_launcher_round.png", optimize=True)
-          drawable = res / "drawable"
-          drawable.mkdir(parents=True, exist_ok=True)
-          base.resize((432,432), Image.Resampling.LANCZOS).save(drawable / "ic_launcher_foreground.png", optimize=True)
-          legacy = Path("android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml")
-          if legacy.exists():
-              legacy.unlink()
-          values = res / "values"
-          values.mkdir(parents=True, exist_ok=True)
-          (values / "ic_launcher_background.xml").write_text('<resources><color name="ic_launcher_background">#101820</color></resources>')
-          adaptive = res / "mipmap-anydpi-v26"
-          adaptive.mkdir(parents=True, exist_ok=True)
-          xml = '''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-            <background android:drawable="@color/ic_launcher_background"/>
-            <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-          </adaptive-icon>'''
-          (adaptive / "ic_launcher.xml").write_text(xml)
-          (adaptive / "ic_launcher_round.xml").write_text(xml)
-          PY
-
-      - name: Integrate STEEL DESIGN AUDIO SYSTEM
+      - name: Integrate audio into actual Capacitor webDir
         working-directory: ${{ steps.app.outputs.dir }}
         env:
           GITHUB_WORKSPACE: ${{ github.workspace }}
         run: |
           python - <<'PY'
           from pathlib import Path
-          import shutil
-          source = Path(__import__("os").environ["GITHUB_WORKSPACE"]) / "assets/steel-design-audio.js"
-          if not source.exists():
-              raise SystemExit("Audio system source file is missing")
-          html_files = [p for p in Path(".").rglob("index.html")
-                        if "node_modules" not in p.parts and "android" not in p.parts]
-          if not html_files:
-              raise SystemExit("No application index.html found for audio integration")
-          for html in html_files:
-              asset_dir = html.parent / "assets"
-              asset_dir.mkdir(parents=True, exist_ok=True)
-              shutil.copy2(source, asset_dir / "steel-design-audio.js")
-              text = html.read_text(encoding="utf-8")
-              tag = '<script src="./assets/steel-design-audio.js"></script>'
-              if "steel-design-audio.js" not in text:
-                  if "</body>" in text:
-                      text = text.replace("</body>", tag + "\n</body>", 1)
-                  else:
-                      text += "\n" + tag
-                  html.write_text(text, encoding="utf-8")
-              if tag not in text:
-                  raise SystemExit(f"Audio script tag missing from {html}")
-              print("Audio integrated:", html, "script bytes:", (asset_dir / "steel-design-audio.js").stat().st_size)
+          import json, os
+          config=Path("capacitor.config.json")
+          webdir=json.loads(config.read_text()).get("webDir","www") if config.exists() else "www"
+          root=Path(webdir)
+          html=root/"index.html"
+          if not html.is_file():
+              raise SystemExit(f"Capacitor webDir index missing: {html}")
+          source=Path(os.environ["GITHUB_WORKSPACE"])/"assets/steel-design-audio.js"
+          if not source.is_file():
+              raise SystemExit("Audio source missing")
+          asset=root/"assets"/"steel-design-audio.js"
+          asset.parent.mkdir(parents=True,exist_ok=True)
+          asset.write_bytes(source.read_bytes())
+          s=html.read_text(encoding="utf-8")
+          tag='<script src="./assets/steel-design-audio.js"></script>'
+          if "steel-design-audio.js" not in s:
+              pos=s.lower().rfind("</body>")
+              if pos < 0: raise SystemExit("HTML closing body tag missing")
+              s=s[:pos]+tag+"\n"+s[pos:]
+              html.write_text(s,encoding="utf-8")
+          if tag not in html.read_text(encoding="utf-8"):
+              raise SystemExit("Audio script not linked in app index")
+          print("Audio integrated into",html,"bytes:",asset.stat().st_size)
+          PY
+
+      - name: Sync web assets into Android APK source
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: |
+          npx cap sync android
+          test -f android/app/src/main/assets/public/assets/steel-design-audio.js
+          grep -q 'steel-design-audio.js' android/app/src/main/assets/public/index.html
+          grep -q 'STEEL DESIGN AUDIO' android/app/src/main/assets/public/assets/steel-design-audio.js
+          echo "PASS: audio JavaScript and its script reference are inside Android packaged assets."
+          grep -q 'V11.4.3' android/app/src/main/assets/public/index.html
+          echo "PASS: visible app version label is V11.4.3."
+
+      - name: Apply STEEL DESIGN SD launcher icon
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import cairosvg, io
+          from PIL import Image
+          svg=Path("${{ github.workspace }}/assets/steel-design-sd-icon.svg")
+          if not svg.exists(): raise SystemExit("SD icon SVG missing")
+          base=Image.open(io.BytesIO(cairosvg.svg2png(url=str(svg),output_width=512,output_height=512))).convert("RGBA")
+          res=Path("android/app/src/main/res")
+          for density,size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              folder=res/f"mipmap-{density}";folder.mkdir(parents=True,exist_ok=True)
+              icon=base.resize((size,size),Image.Resampling.LANCZOS)
+              icon.save(folder/"ic_launcher.png",optimize=True);icon.save(folder/"ic_launcher_round.png",optimize=True)
+          d=res/"drawable";d.mkdir(parents=True,exist_ok=True)
+          base.resize((432,432),Image.Resampling.LANCZOS).save(d/"ic_launcher_foreground.png",optimize=True)
+          legacy=Path("android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml")
+          if legacy.exists(): legacy.unlink()
+          v=res/"values";v.mkdir(parents=True,exist_ok=True)
+          (v/"ic_launcher_background.xml").write_text('<resources><color name="ic_launcher_background">#101820</color></resources>')
+          a=res/"mipmap-anydpi-v26";a.mkdir(parents=True,exist_ok=True)
+          xml='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>'
+          (a/"ic_launcher.xml").write_text(xml);(a/"ic_launcher_round.xml").write_text(xml)
           PY
 
       - name: Set Android version
         working-directory: ${{ steps.app.outputs.dir }}/android
         run: |
-          sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 17/' app/build.gradle
-          sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "11.4.2"/' app/build.gradle
+          sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 18/' app/build.gradle
+          sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "11.4.3"/' app/build.gradle
           grep -nE 'versionCode|versionName' app/build.gradle
-
-      - name: Verify packaged web assets
-        working-directory: ${{ steps.app.outputs.dir }}
-        run: |
-          test -f www/assets/steel-design-audio.js || test -f dist/assets/steel-design-audio.js
-          grep -R -l 'steel-design-audio.js' --include='index.html' . --exclude-dir=node_modules --exclude-dir=android
-          grep -R -l 'STEEL DESIGN AUDIO' --include='steel-design-audio.js' . --exclude-dir=node_modules
 
       - name: Build Android APK
         working-directory: ${{ steps.app.outputs.dir }}/android
@@ -182,10 +183,20 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Verify final APK contains audio system
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -p "$APK" assets/public/index.html | grep -q 'steel-design-audio.js'
+          unzip -l "$APK" | grep -q 'assets/public/assets/steel-design-audio.js'
+          unzip -p "$APK" assets/public/assets/steel-design-audio.js | grep -q 'STEEL DESIGN AUDIO'
+          echo "PASS: final APK contains the audio panel script, referenced by the actual app HTML."
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: STEEL-DESIGN-ERP-APK-V11.4.2-REFERENCE-AUDIO
+          name: STEEL-DESIGN-ERP-APK-V11.4.3-AUDIO-FIXED
           path: ${{ steps.app.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
