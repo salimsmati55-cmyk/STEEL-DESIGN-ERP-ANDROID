@@ -54,44 +54,23 @@ jobs:
           fi
           echo "dir=$(dirname "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"
 
-      - name: Restore approved V11.3.1 application into Capacitor webDir
+      - name: Install V11.5.0 Workshop Edition into Capacitor webDir
         working-directory: ${{ steps.app.outputs.dir }}
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$RUNNER_TEMP/steel-reference"
-          gh run download 46152350660 --repo "${{ github.repository }}" --name "STEEL-DESIGN-ERP-APK-V11.3-SD-ICON" --dir "$RUNNER_TEMP/steel-reference"
-          APK="$(find "$RUNNER_TEMP/steel-reference" -name '*.apk' -type f | head -n 1)"
-          test -n "$APK"
-          unzip -p "$APK" assets/public/index.html > "$RUNNER_TEMP/steel-reference/index.html"
-          test -s "$RUNNER_TEMP/steel-reference/index.html"
           WEB_DIR="$(python - <<'PY'
           import json
           from pathlib import Path
           p=Path("capacitor.config.json")
-          if p.exists():
-              print(json.loads(p.read_text()).get("webDir","www"))
-          else:
-              print("www")
+          print(json.loads(p.read_text()).get("webDir","www") if p.exists() else "www")
           PY
           )"
           mkdir -p "$WEB_DIR"
-          cp "$RUNNER_TEMP/steel-reference/index.html" "$WEB_DIR/index.html"
-          echo "Restored reference HTML to $WEB_DIR/index.html ($(wc -c < "$WEB_DIR/index.html") bytes)"
-          python - <<'PY'
-          from pathlib import Path
-          p=Path("$WEB_DIR/index.html")
-          PY
-          python - "$WEB_DIR/index.html" <<'PY'
-          from pathlib import Path
-          import re,sys
-          p=Path(sys.argv[1])
-          s=p.read_text(encoding="utf-8")
-          s=s.replace("STEEL DESIGN ERP V11.2 — Global Debt Payments","STEEL DESIGN ERP V11.4.3 — Global Debt Payments")
-          s=s.replace("V11.2 · Industrial Edition · Design V2","V11.4.3 · Industrial Edition · Design V2")
-          p.write_text(s,encoding="utf-8")
-          print("Visible app version label updated; rest of approved UI preserved.")
-          PY
+          cp "${{ github.workspace }}/STEEL_DESIGN_ERP_V11_5_0_WORKSHOP_DESIGN.html" "$WEB_DIR/index.html"
+          test -s "$WEB_DIR/index.html"
+          grep -q 'STEEL DESIGN ERP V11.5.0' "$WEB_DIR/index.html"
+          grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' "$WEB_DIR/index.html"
+          echo "PASS: V11.5.0 Workshop Edition installed ($(wc -c < "$WEB_DIR/index.html") bytes)."
+          echo "PASS: workshop profile setup is present."
 
       - name: Install dependencies and prepare Android
         working-directory: ${{ steps.app.outputs.dir }}
@@ -141,8 +120,9 @@ jobs:
           grep -q 'steel-design-audio.js' android/app/src/main/assets/public/index.html
           grep -q 'STEEL DESIGN AUDIO' android/app/src/main/assets/public/assets/steel-design-audio.js
           echo "PASS: audio JavaScript and its script reference are inside Android packaged assets."
-          grep -q 'V11.4.3' android/app/src/main/assets/public/index.html
-          echo "PASS: visible app version label is V11.4.3."
+          grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' android/app/src/main/assets/public/index.html
+          grep -q 'STEEL DESIGN ERP V11.5.0' android/app/src/main/assets/public/index.html
+          echo "PASS: V11.5.0 workshop setup is packaged."
 
       - name: Apply STEEL DESIGN SD launcher icon
         working-directory: ${{ steps.app.outputs.dir }}
@@ -173,8 +153,8 @@ jobs:
       - name: Set Android version
         working-directory: ${{ steps.app.outputs.dir }}/android
         run: |
-          sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 18/' app/build.gradle
-          sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "11.4.3"/' app/build.gradle
+          sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 19/' app/build.gradle
+          sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "11.5.0"/' app/build.gradle
           grep -nE 'versionCode|versionName' app/build.gradle
 
       - name: Build Android APK
@@ -183,20 +163,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Verify final APK contains audio system
+      - name: Verify final APK contains V11.5.0 workshop profile and audio system
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
+          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1'
+          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL DESIGN ERP V11.5.0'
           unzip -p "$APK" assets/public/index.html | grep -q 'steel-design-audio.js'
           unzip -l "$APK" | grep -q 'assets/public/assets/steel-design-audio.js'
           unzip -p "$APK" assets/public/assets/steel-design-audio.js | grep -q 'STEEL DESIGN AUDIO'
-          echo "PASS: final APK contains the audio panel script, referenced by the actual app HTML."
+          echo "PASS: APK contains V11.5.0, workshop profile setup, and the audio system."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: STEEL-DESIGN-ERP-APK-V11.4.3-AUDIO-FIXED
+          name: STEEL-DESIGN-ERP-APK-V11.5.0-WORKSHOP-NEW
           path: ${{ steps.app.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
