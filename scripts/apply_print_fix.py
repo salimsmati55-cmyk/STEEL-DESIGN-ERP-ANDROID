@@ -50,7 +50,17 @@ script_end = block.index("<\\/script>", script_start)
 inner = """function sdReturnToApp(){try{parent.sdClosePrintPreview()}catch(e){}}
 window.onload=async()=>{const imgs=[...document.images];await Promise.all(imgs.map(im=>im.complete?Promise.resolve():new Promise(r=>{im.onload=r;im.onerror=r})));const page=document.getElementById('page'),fit=document.getElementById('fit');const ratio=Math.min(1,(page.clientHeight-2)/fit.scrollHeight);fit.style.transform='scale('+ratio+')'};"""
 block = block[:script_start+len("<script>")] + inner + block[script_end:]
-block, n = re.subn(r'\s*w\.document\.close\(\);\s*\}\s*$', '\n,"أمر التصنيع OF");\n}\n', block, count=1)
+block, n = re.subn(r'`\);\s*w\.document\.close\(\);\s*\}\s*
+if n != 1: raise SystemExit("Could not finish OF in-app preview conversion.")
+s = s[:start] + block + s[end:]
+s = s.replace("V11.5.0", "V11.5.1")
+if "function sdOpenPrintPreview" not in s or "sdPrintPreviewLayer" not in s:
+    raise SystemExit("Print preview patch verification failed.")
+if 'const w=window.open' in s[s.index("function printOF(j){"):s.index('document.querySelectorAll("nav button")')]:
+    raise SystemExit("OF still uses a separate popup.")
+p.write_text(s, encoding="utf-8")
+print("PASS: V11.5.1 in-app print preview installed.")
+, '`, "أمر التصنيع OF");\n}\n', block, count=1)
 if n != 1: raise SystemExit("Could not finish OF in-app preview conversion.")
 s = s[:start] + block + s[end:]
 s = s.replace("V11.5.0", "V11.5.1")
