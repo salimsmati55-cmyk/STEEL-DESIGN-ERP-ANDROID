@@ -72,8 +72,8 @@ jobs:
           echo "PASS: V11.5.0 Workshop Edition installed ($(wc -c < "$WEB_DIR/index.html") bytes)."
           echo "PASS: workshop profile setup is present."
 
-      - name: Fix Android print navigation — keep preview inside the app
-        working-directory: \${{ steps.app.outputs.dir }}
+      - name: Apply V11.5.1 Android print navigation fix
+        working-directory: ${{ steps.app.outputs.dir }}
         run: |
           WEB_DIR="$(python - <<'PY'
           import json
@@ -82,57 +82,11 @@ jobs:
           print(json.loads(p.read_text()).get("webDir","www") if p.exists() else "www")
           PY
           )"
-          python - "$WEB_DIR/index.html" <<'PY'
-          from pathlib import Path
-          import re, sys
-          p=Path(sys.argv[1])
-          s=p.read_text(encoding="utf-8")
-          start=s.index("function sdPrintWindow(")
-          end=s.index("function printBON(", start)
-          replacement = r'''function sdClosePrintPreview(){
-           const layer=document.getElementById("sdPrintPreviewLayer");
-           if(layer){const frame=layer.querySelector("iframe");try{if(frame)frame.src="about:blank"}catch(e){}layer.remove();}
-           document.body.style.overflow="";
-          }
-          function sdOpenPrintPreview(html,title){
-           sdClosePrintPreview();
-           const layer=document.createElement("div");layer.id="sdPrintPreviewLayer";
-           layer.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#e9eef4;display:flex;flex-direction:column;direction:rtl";
-           const bar=document.createElement("div");bar.style.cssText="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#153451;color:#fff;font:700 14px Tahoma,Arial,sans-serif;box-shadow:0 2px 8px #0002";
-           const label=document.createElement("span");label.textContent=title||"معاينة الطباعة";
-           const controls=document.createElement("div");controls.style.cssText="display:flex;gap:7px";
-           const printBtn=document.createElement("button");printBtn.type="button";printBtn.textContent="طباعة";printBtn.style.cssText="border:0;border-radius:8px;padding:10px 14px;background:#dcecff;color:#153451;font-weight:800";
-           const closeBtn=document.createElement("button");closeBtn.type="button";closeBtn.textContent="إغلاق والعودة للتطبيق";closeBtn.style.cssText="border:0;border-radius:8px;padding:10px 12px;background:#fff;color:#153451;font-weight:800";closeBtn.onclick=sdClosePrintPreview;
-           controls.append(printBtn,closeBtn);bar.append(label,controls);
-           const frame=document.createElement("iframe");frame.title=title||"معاينة الطباعة";frame.style.cssText="border:0;background:#fff;display:block;flex:1;width:100%;min-height:0";frame.setAttribute("sandbox","allow-same-origin allow-scripts allow-modals allow-popups");
-           layer.append(bar,frame);document.body.appendChild(layer);document.body.style.overflow="hidden";
-           printBtn.onclick=()=>{try{frame.contentWindow.focus();frame.contentWindow.print()}catch(e){alert("تعذر تشغيل الطباعة. استخدم زر الطباعة في المعاينة.")}};
-           window.addEventListener("keydown",function onEsc(e){if(e.key==="Escape"&&document.getElementById("sdPrintPreviewLayer")){sdClosePrintPreview();window.removeEventListener("keydown",onEsc)}});
-           frame.srcdoc=html;
-           frame.addEventListener("load",()=>{try{frame.contentWindow.sdReturnToApp=sdClosePrintPreview;setTimeout(()=>{try{frame.contentWindow.focus();frame.contentWindow.print()}catch(e){}},450)}catch(e){}},{once:true});
-          }
-          function sdPrintWindow(title,body,css){
-           const returnBar='<div class="sd-print-toolbar"><span>معاينة الطباعة</span><button type="button" onclick="sdReturnToApp()">إغلاق والعودة إلى التطبيق</button></div>';
-           const returnStyle='.sd-print-toolbar{position:sticky;top:0;z-index:99999;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#153451;color:#fff;font:bold 14px Tahoma,Arial,sans-serif;direction:rtl}.sd-print-toolbar button{border:0;border-radius:8px;padding:10px 13px;background:#fff;color:#153451;font-weight:800;font-size:13px}@media print{.sd-print-toolbar{display:none!important}}';
-           const returnScript='function sdReturnToApp(){try{parent.sdClosePrintPreview()}catch(e){}}';
-           const html='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>'+css+returnStyle+'</style></head><body>'+returnBar+body+'<script>'+returnScript+'<\\/script></body></html>';
-           sdOpenPrintPreview(html,title);
-          }
-          '''
-          s=s[:start]+replacement+s[end:]
-          start=s.index("function printOF(j){")
-          end=s.index('document.querySelectorAll("nav button")',start)
-          block=s[start:end]
-          block,n=re.subn(r'^\s*const w=window\.open\("","_blank"\);if\(!w\)\{alert\("اسمح بالنوافذ المنبثقة للطباعة"\);return\}\s*', '\n', block, count=1, flags=re.M)
-          if n!=1: raise SystemExit("Could not remove the OF popup creation.")
-          block,n=re.subn(r'\bw\.document\.write\(' + chr(96), 'sdOpenPrintPreview(', block, count=1)
-          if n!=1: raise SystemExit("Could not route OF into the in-app preview.")
-          script_start=block.index("<script>")
-          script_end=block.index("<\\/script>",script_start)
-          inner = """function sdReturnToApp(){try{parent.sdClosePrintPreview()}catch(e){}}
-          window.onload=async()=>{const imgs=[...document.images];await Promise.all(imgs.map(im=>im.complete?Promise.resolve():new Promise(r=>{im.onload=r;im.onerror=r})));const page=document.getElementById('page'),fit=document.getElementById('fit');const ratio=Math.min(1,(page.clientHeight-2)/fit.scrollHeight);fit.style.transform='scale('+ratio+')'};"""
-          block=block[:script_start+len("<script>")]+inner+block[script_end:]
-          block,n=re.subn(r'\s*w\.document\.close\(\);\s*\}\s*
+          python "${{ github.workspace }}/scripts/apply_print_fix.py" "$WEB_DIR/index.html"
+          grep -q 'sdPrintPreviewLayer' "$WEB_DIR/index.html"
+          grep -q 'V11.5.1' "$WEB_DIR/index.html"
+          echo "PASS: Android print-return fix is included."
+
       - name: Install dependencies and prepare Android
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
@@ -234,138 +188,12 @@ jobs:
           unzip -p "$APK" assets/public/index.html | grep -q 'steel-design-audio.js'
           unzip -l "$APK" | grep -q 'assets/public/assets/steel-design-audio.js'
           unzip -p "$APK" assets/public/assets/steel-design-audio.js | grep -q 'STEEL DESIGN AUDIO'
-          echo "PASS: APK contains V11.5.0, workshop profile setup, and the audio system."
+          echo "PASS: APK contains V11.5.1 print fix, workshop profile setup, and the audio system."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: STEEL-DESIGN-ERP-APK-V11.5.1-PRINT-FIX
-          path: ${{ steps.app.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-, '\n,"أمر التصنيع OF");\n}\n', block, count=1)
-          if n!=1: raise SystemExit("Could not finish OF in-app preview conversion.")
-          s=s[:start]+block+s[end:]
-          s=s.replace("V11.5.0","V11.5.1")
-          if "function sdOpenPrintPreview" not in s or "sdPrintPreviewLayer" not in s:
-              raise SystemExit("Print preview patch verification failed.")
-          if 'const w=window.open' in s[s.index("function printOF(j){"):s.index('document.querySelectorAll("nav button")')]:
-              raise SystemExit("OF still uses a separate popup.")
-          p.write_text(s,encoding="utf-8")
-          print("PASS: in-app print preview and return control installed; app version V11.5.1.")
-          PY
-          grep -q 'sdPrintPreviewLayer' "$WEB_DIR/index.html"
-          grep -q 'V11.5.1' "$WEB_DIR/index.html"
-          echo "PASS: Android print-return fix is included."
-
-
-      - name: Install dependencies and prepare Android
-        working-directory: ${{ steps.app.outputs.dir }}
-        run: |
-          npm install
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
-
-      - name: Integrate audio into actual Capacitor webDir
-        working-directory: ${{ steps.app.outputs.dir }}
-        env:
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import json, os
-          config=Path("capacitor.config.json")
-          webdir=json.loads(config.read_text()).get("webDir","www") if config.exists() else "www"
-          root=Path(webdir)
-          html=root/"index.html"
-          if not html.is_file():
-              raise SystemExit(f"Capacitor webDir index missing: {html}")
-          source=Path(os.environ["GITHUB_WORKSPACE"])/"assets/steel-design-audio.js"
-          if not source.is_file():
-              raise SystemExit("Audio source missing")
-          asset=root/"assets"/"steel-design-audio.js"
-          asset.parent.mkdir(parents=True,exist_ok=True)
-          asset.write_bytes(source.read_bytes())
-          s=html.read_text(encoding="utf-8")
-          tag='<script src="./assets/steel-design-audio.js"></script>'
-          if "steel-design-audio.js" not in s:
-              pos=s.lower().rfind("</body>")
-              if pos < 0: raise SystemExit("HTML closing body tag missing")
-              s=s[:pos]+tag+"\n"+s[pos:]
-              html.write_text(s,encoding="utf-8")
-          if tag not in html.read_text(encoding="utf-8"):
-              raise SystemExit("Audio script not linked in app index")
-          print("Audio integrated into",html,"bytes:",asset.stat().st_size)
-          PY
-
-      - name: Sync web assets into Android APK source
-        working-directory: ${{ steps.app.outputs.dir }}
-        run: |
-          npx cap sync android
-          test -f android/app/src/main/assets/public/assets/steel-design-audio.js
-          grep -q 'steel-design-audio.js' android/app/src/main/assets/public/index.html
-          grep -q 'STEEL DESIGN AUDIO' android/app/src/main/assets/public/assets/steel-design-audio.js
-          echo "PASS: audio JavaScript and its script reference are inside Android packaged assets."
-          grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' android/app/src/main/assets/public/index.html
-          grep -q 'STEEL DESIGN ERP V11.5.0' android/app/src/main/assets/public/index.html
-          echo "PASS: V11.5.0 workshop setup is packaged."
-
-      - name: Apply STEEL DESIGN SD launcher icon
-        working-directory: ${{ steps.app.outputs.dir }}
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import cairosvg, io
-          from PIL import Image
-          svg=Path("${{ github.workspace }}/assets/steel-design-sd-icon.svg")
-          if not svg.exists(): raise SystemExit("SD icon SVG missing")
-          base=Image.open(io.BytesIO(cairosvg.svg2png(url=str(svg),output_width=512,output_height=512))).convert("RGBA")
-          res=Path("android/app/src/main/res")
-          for density,size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
-              folder=res/f"mipmap-{density}";folder.mkdir(parents=True,exist_ok=True)
-              icon=base.resize((size,size),Image.Resampling.LANCZOS)
-              icon.save(folder/"ic_launcher.png",optimize=True);icon.save(folder/"ic_launcher_round.png",optimize=True)
-          d=res/"drawable";d.mkdir(parents=True,exist_ok=True)
-          base.resize((432,432),Image.Resampling.LANCZOS).save(d/"ic_launcher_foreground.png",optimize=True)
-          legacy=Path("android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml")
-          if legacy.exists(): legacy.unlink()
-          v=res/"values";v.mkdir(parents=True,exist_ok=True)
-          (v/"ic_launcher_background.xml").write_text('<resources><color name="ic_launcher_background">#101820</color></resources>')
-          a=res/"mipmap-anydpi-v26";a.mkdir(parents=True,exist_ok=True)
-          xml='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>'
-          (a/"ic_launcher.xml").write_text(xml);(a/"ic_launcher_round.xml").write_text(xml)
-          PY
-
-      - name: Set Android version
-        working-directory: ${{ steps.app.outputs.dir }}/android
-        run: |
-          sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 19/' app/build.gradle
-          sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "11.5.1"/' app/build.gradle
-          grep -nE 'versionCode|versionName' app/build.gradle
-
-      - name: Build Android APK
-        working-directory: ${{ steps.app.outputs.dir }}/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Verify final APK contains V11.5.0 workshop profile and audio system
-        working-directory: ${{ steps.app.outputs.dir }}
-        run: |
-          APK=android/app/build/outputs/apk/debug/app-debug.apk
-          test -s "$APK"
-          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1'
-          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL DESIGN ERP V11.5.0'
-          unzip -p "$APK" assets/public/index.html | grep -q 'steel-design-audio.js'
-          unzip -l "$APK" | grep -q 'assets/public/assets/steel-design-audio.js'
-          unzip -p "$APK" assets/public/assets/steel-design-audio.js | grep -q 'STEEL DESIGN AUDIO'
-          echo "PASS: APK contains V11.5.0, workshop profile setup, and the audio system."
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: STEEL-DESIGN-ERP-APK-V11.5.0-WORKSHOP-NEW
           path: ${{ steps.app.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
