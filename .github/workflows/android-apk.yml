@@ -136,7 +136,7 @@ jobs:
           grep -q 'STEEL DESIGN AUDIO' android/app/src/main/assets/public/assets/steel-design-audio.js
           echo "PASS: audio JavaScript and its script reference are inside Android packaged assets."
           grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' android/app/src/main/assets/public/index.html
-          grep -q 'STEEL DESIGN ERP V11.5.0' android/app/src/main/assets/public/index.html
+          grep -q 'STEEL DESIGN ERP V11.5.1' android/app/src/main/assets/public/index.html
           echo "PASS: V11.5.0 workshop setup is packaged."
 
       - name: Apply STEEL DESIGN SD launcher icon
