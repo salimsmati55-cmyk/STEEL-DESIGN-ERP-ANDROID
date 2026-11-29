@@ -43,7 +43,7 @@ end = s.index('document.querySelectorAll("nav button")', start)
 block = s[start:end]
 block, n = re.subn(r'^\s*const w=window\.open\("","_blank"\);if\(!w\)\{alert\("اسمح بالنوافذ المنبثقة للطباعة"\);return\}\s*', '\n', block, count=1, flags=re.M)
 if n != 1: raise SystemExit("Could not remove the OF popup creation.")
-block, n = re.subn(r'\bw\.document\.write\(' + chr(96), 'sdOpenPrintPreview(', block, count=1)
+block, n = re.subn(r'\bw\.document\.write\(' + chr(96), 'sdOpenPrintPreview(' + chr(96), block, count=1)
 if n != 1: raise SystemExit("Could not route OF into the in-app preview.")
 script_start = block.index("<script>")
 script_end = block.index("<\\/script>", script_start)
