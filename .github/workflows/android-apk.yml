@@ -54,7 +54,7 @@ jobs:
           fi
           echo "dir=$(dirname "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"
 
-      - name: Install V11.5.0 Workshop Edition into Capacitor webDir
+      - name: Install Workshop Edition source into Capacitor webDir
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
           WEB_DIR="$(python - <<'PY'
@@ -86,6 +86,28 @@ jobs:
           grep -q 'sdPrintPreviewLayer' "$WEB_DIR/index.html"
           grep -q 'V11.5.1' "$WEB_DIR/index.html"
           echo "PASS: Android print-return fix is included."
+
+      - name: Set V11.6 application version label
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: |
+          WEB_DIR="$(python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("capacitor.config.json")
+          print(json.loads(p.read_text()).get("webDir","www") if p.exists() else "www")
+          PY
+          )"
+          python - "$WEB_DIR/index.html" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          s=p.read_text(encoding="utf-8")
+          if "STEEL DESIGN ERP V11.5.1" not in s:
+              raise SystemExit("Expected print-fix source version marker was not found")
+          s=s.replace("STEEL DESIGN ERP V11.5.1","STEEL DESIGN ERP V11.6")
+          p.write_text(s,encoding="utf-8")
+          print("PASS: application label set to V11.6")
+          PY
 
       - name: Validate embedded JavaScript syntax before APK build
         working-directory: ${{ steps.app.outputs.dir }}
@@ -129,49 +151,15 @@ jobs:
             npx cap add android
           fi
 
-      - name: Integrate audio into actual Capacitor webDir
-        working-directory: ${{ steps.app.outputs.dir }}
-        env:
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import json, os
-          config=Path("capacitor.config.json")
-          webdir=json.loads(config.read_text()).get("webDir","www") if config.exists() else "www"
-          root=Path(webdir)
-          html=root/"index.html"
-          if not html.is_file():
-              raise SystemExit(f"Capacitor webDir index missing: {html}")
-          source=Path(os.environ["GITHUB_WORKSPACE"])/"assets/steel-design-audio.js"
-          if not source.is_file():
-              raise SystemExit("Audio source missing")
-          asset=root/"assets"/"steel-design-audio.js"
-          asset.parent.mkdir(parents=True,exist_ok=True)
-          asset.write_bytes(source.read_bytes())
-          s=html.read_text(encoding="utf-8")
-          tag='<script src="./assets/steel-design-audio.js"></script>'
-          if "steel-design-audio.js" not in s:
-              pos=s.lower().rfind("</body>")
-              if pos < 0: raise SystemExit("HTML closing body tag missing")
-              s=s[:pos]+tag+"\n"+s[pos:]
-              html.write_text(s,encoding="utf-8")
-          if tag not in html.read_text(encoding="utf-8"):
-              raise SystemExit("Audio script not linked in app index")
-          print("Audio integrated into",html,"bytes:",asset.stat().st_size)
-          PY
-
       - name: Sync web assets into Android APK source
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
           npx cap sync android
-          test -f android/app/src/main/assets/public/assets/steel-design-audio.js
-          grep -q 'steel-design-audio.js' android/app/src/main/assets/public/index.html
-          grep -q 'STEEL DESIGN AUDIO' android/app/src/main/assets/public/assets/steel-design-audio.js
-          echo "PASS: audio JavaScript and its script reference are inside Android packaged assets."
           grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' android/app/src/main/assets/public/index.html
           grep -q 'STEEL DESIGN ERP V11.5.1' android/app/src/main/assets/public/index.html
-          echo "PASS: V11.5.0 workshop setup is packaged."
+          grep -q 'sdPrintPreviewLayer' android/app/src/main/assets/public/index.html
+          if grep -q 'steel-design-audio.js' android/app/src/main/assets/public/index.html; then echo "Unexpected audio reference"; exit 1; fi
+          echo "PASS: workshop profile and in-app print preview are packaged without audio."
 
       - name: Apply STEEL DESIGN SD launcher icon
         working-directory: ${{ steps.app.outputs.dir }}
@@ -202,8 +190,8 @@ jobs:
       - name: Set Android version
         working-directory: ${{ steps.app.outputs.dir }}/android
         run: |
-          sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 20/' app/build.gradle
-          sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "11.5.1"/' app/build.gradle
+          sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 21/' app/build.gradle
+          sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "11.6"/' app/build.gradle
           grep -nE 'versionCode|versionName' app/build.gradle
 
       - name: Build Android APK
@@ -212,22 +200,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Verify final APK contains V11.5.1 print fix, workshop profile, and audio system
+      - name: Verify final APK contains V11.6 print preview and no audio
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -p "$APK" assets/public/index.html | grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1'
-          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL DESIGN ERP V11.5.1'
-          unzip -p "$APK" assets/public/index.html | grep -q 'steel-design-audio.js'
-          unzip -l "$APK" | grep -q 'assets/public/assets/steel-design-audio.js'
-          unzip -p "$APK" assets/public/assets/steel-design-audio.js | grep -q 'STEEL DESIGN AUDIO'
-          echo "PASS: APK contains V11.5.1 print fix, workshop profile setup, and the audio system."
+          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL DESIGN ERP V11.6'
+          unzip -p "$APK" assets/public/index.html | grep -q 'sdPrintPreviewLayer'
+          if unzip -p "$APK" assets/public/index.html | grep -q 'steel-design-audio.js'; then echo "Unexpected audio reference in APK"; exit 1; fi
+          if unzip -l "$APK" | grep -q 'assets/public/assets/steel-design-audio.js'; then echo "Unexpected audio asset in APK"; exit 1; fi
+          echo "PASS: APK contains V11.6 in-app print preview, workshop profile, and no audio."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: STEEL-DESIGN-ERP-APK-V11.5.1-PRINT-FIX
+          name: STEEL-DESIGN-ERP-APK-V11.6-PRINT-RETURN-NO-AUDIO
           path: ${{ steps.app.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
