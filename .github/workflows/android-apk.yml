@@ -54,7 +54,7 @@ jobs:
           fi
           echo "dir=$(dirname "$PACKAGE_FILE")" >> "$GITHUB_OUTPUT"
 
-      - name: Install Workshop Edition source into Capacitor webDir
+      - name: Install V11.6 no-audio source into Capacitor webDir
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
           WEB_DIR="$(python - <<'PY'
@@ -65,7 +65,7 @@ jobs:
           PY
           )"
           mkdir -p "$WEB_DIR"
-          cp "${{ github.workspace }}/STEEL_DESIGN_ERP_V11_5_0_WORKSHOP_DESIGN.html" "$WEB_DIR/index.html"
+          cp "${{ github.workspace }}/STEEL_DESIGN_ERP_V11_6_PRINT_RETURN_BUTTON_NO_AUDIO.html" "$WEB_DIR/index.html"
           test -s "$WEB_DIR/index.html"
           grep -q 'STEEL DESIGN ERP V11.5.0' "$WEB_DIR/index.html"
           grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' "$WEB_DIR/index.html"
