@@ -6,7 +6,7 @@ s = p.read_text(encoding="utf-8")
 
 # Replace the complete shared print-window helper without depending on a
 # brittle exact match of its historical implementation.
-pattern = re.compile(r"function\\s+sdPrintWindow\\s*\\([^)]*\\)\\s*\\{.*?\\n\\}", re.S)
+pattern = re.compile(r"function\s+sdPrintWindow\s*\([^)]*\)\s*\{.*?\n\}", re.S)
 m = pattern.search(s)
 if not m:
     raise SystemExit("sdPrintWindow function was not found in source HTML")
