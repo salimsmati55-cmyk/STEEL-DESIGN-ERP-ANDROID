@@ -87,6 +87,33 @@ jobs:
           grep -q 'V11.5.1' "$WEB_DIR/index.html"
           echo "PASS: Android print-return fix is included."
 
+      - name: Validate embedded JavaScript syntax before APK build
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: |
+          WEB_DIR="$(python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("capacitor.config.json")
+          print(json.loads(p.read_text()).get("webDir","www") if p.exists() else "www")
+          PY
+          )"
+          python - "$WEB_DIR/index.html" <<'PY'
+          import re, subprocess, sys, tempfile
+          from pathlib import Path
+          html = Path(sys.argv[1]).read_text(encoding="utf-8")
+          scripts = re.findall(r'<script\\b[^>]*>(.*?)</script\\s*>', html, re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline scripts found to validate")
+          with tempfile.TemporaryDirectory() as d:
+              for i, script in enumerate(scripts):
+                  if not script.strip():
+                      continue
+                  path = Path(d) / f"inline-{i}.js"
+                  path.write_text(script, encoding="utf-8")
+                  subprocess.run(["node", "--check", str(path)], check=True)
+          print(f"PASS: JavaScript syntax checked in {len(scripts)} inline script blocks.")
+          PY
+
       - name: Install dependencies and prepare Android
         working-directory: ${{ steps.app.outputs.dir }}
         run: |
