@@ -156,7 +156,7 @@ jobs:
         run: |
           npx cap sync android
           grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' android/app/src/main/assets/public/index.html
-          grep -q 'STEEL DESIGN ERP V11.5.1' android/app/src/main/assets/public/index.html
+          grep -q 'STEEL DESIGN ERP V11.6' android/app/src/main/assets/public/index.html
           grep -q 'sdPrintPreviewLayer' android/app/src/main/assets/public/index.html
           if grep -q 'steel-design-audio.js' android/app/src/main/assets/public/index.html; then echo "Unexpected audio reference"; exit 1; fi
           echo "PASS: workshop profile and in-app print preview are packaged without audio."
