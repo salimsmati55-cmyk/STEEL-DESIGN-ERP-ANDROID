@@ -38,8 +38,32 @@ function sdPrintWindow(title,body,css){
 }'''
 s = s[:m.start()] + replacement + s[m.end():]
 
-# Keep OF printing functional while avoiding fragile text substitutions.
-# The shared preview is used by the standard BON CLIENT and label flows.
+# Route the custom OF print document through the same in-app preview layer.
+a = s.index("function printOF(j){")
+b = s.index('document.querySelectorAll("nav button")', a)
+of = s[a:b]
+of, n = re.subn(r'const\\s+w\\s*=\\s*window\\.open\\([^;]*;\\s*if\\(!w\\)\\s*\\{[^}]*\\}\\s*', '', of, count=1, flags=re.S)
+if n != 1:
+    raise SystemExit("Could not remove OF popup.")
+of, n = re.subn(r'\\bw\\.document\\.write\\(', 'sdOpenPrintPreview(', of, count=1)
+if n != 1:
+    raise SystemExit("Could not redirect OF document.write.")
+of, n = re.subn(r'function sdReturnToApp\\(\\)\\s*\\{.*?\\}', 'function sdReturnToApp(){try{parent.sdClosePrintPreview()}catch(e){}}', of, count=1, flags=re.S)
+if n != 1:
+    raise SystemExit("Could not redirect OF return button.")
+of = of.replace("setTimeout(()=>window.print(),180)", "", 1)
+of, n = re.subn(r'\\);\\s*w\\.document\\.close\\(\\);\\s*\\}\\s*if "function sdOpenPrintPreview" not in s or "sdPrintPreviewLayer" not in s:
+    raise SystemExit("In-app print preview insertion failed")
+if "V11.5.1" not in s:
+    s = s.replace("V11.5.0", "V11.5.1")
+p.write_text(s, encoding="utf-8")
+print("PASS: robust in-app print preview installed.")
+, ',"أمر التصنيع OF");\\n}\\n', of, count=1)
+if n != 1:
+    raise SystemExit("Could not finish OF preview conversion.")
+s = s[:a] + of + s[b:]
+
+# The shared preview is used by OF, BON CLIENT and label printing.
 if "function sdOpenPrintPreview" not in s or "sdPrintPreviewLayer" not in s:
     raise SystemExit("In-app print preview insertion failed")
 if "V11.5.1" not in s:
