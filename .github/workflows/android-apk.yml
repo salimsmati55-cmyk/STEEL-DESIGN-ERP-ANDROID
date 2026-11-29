@@ -67,7 +67,7 @@ jobs:
           mkdir -p "$WEB_DIR"
           cp "${{ github.workspace }}/STEEL_DESIGN_ERP_V11_5_0_WORKSHOP_DESIGN.html" "$WEB_DIR/index.html"
           test -s "$WEB_DIR/index.html"
-          grep -q 'STEEL DESIGN ERP V11.5.1' "$WEB_DIR/index.html"
+          grep -q 'STEEL DESIGN ERP V11.5.0' "$WEB_DIR/index.html"
           grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1' "$WEB_DIR/index.html"
           echo "PASS: V11.5.0 Workshop Edition installed ($(wc -c < "$WEB_DIR/index.html") bytes)."
           echo "PASS: workshop profile setup is present."
@@ -184,7 +184,7 @@ jobs:
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -p "$APK" assets/public/index.html | grep -q 'STEEL-DESIGN-WORKSHOP-PROFILE-V1'
-          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL DESIGN ERP V11.5.0'
+          unzip -p "$APK" assets/public/index.html | grep -q 'STEEL DESIGN ERP V11.5.1'
           unzip -p "$APK" assets/public/index.html | grep -q 'steel-design-audio.js'
           unzip -l "$APK" | grep -q 'assets/public/assets/steel-design-audio.js'
           unzip -p "$APK" assets/public/assets/steel-design-audio.js | grep -q 'STEEL DESIGN AUDIO'
