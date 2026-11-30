@@ -1,0 +1,49 @@
+name: Build STEEL DESIGN ERP for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "STEEL_DESIGN_ERP_V11_6_PRINT_RETURN_BUTTON_NO_AUDIO.html"
+      - "windows/**"
+      - ".github/workflows/windows-exe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: windows/package.json
+
+      - name: Prepare Windows app with the V11.6 HTML
+        shell: pwsh
+        run: |
+          Copy-Item "STEEL_DESIGN_ERP_V11_6_PRINT_RETURN_BUTTON_NO_AUDIO.html" "windows/index.html" -Force
+
+      - name: Install dependencies
+        working-directory: windows
+        run: npm install
+
+      - name: Build Windows installer
+        working-directory: windows
+        run: npm run dist
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: STEEL-DESIGN-ERP-WINDOWS-V11.6
+          path: windows/release/*.exe
+          if-no-files-found: error
+          retention-days: 30
