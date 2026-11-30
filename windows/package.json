@@ -1,0 +1,30 @@
+{
+  "name": "steel-design-erp-windows",
+  "version": "11.6.0",
+  "description": "STEEL DESIGN ERP Windows Edition",
+  "main": "main.js",
+  "author": "STEEL DESIGN ERP",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^39.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "dz.steeldesign.erp",
+    "productName": "STEEL DESIGN ERP",
+    "directories": { "output": "release" },
+    "files": ["index.html", "main.js", "package.json"],
+    "win": { "target": ["nsis"] },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "STEEL DESIGN ERP"
+    }
+  }
+}
